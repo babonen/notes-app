@@ -312,3 +312,96 @@ def test_uses_temporary_database(client: TestClient, db_path: Path) -> None:
     create(client)
     assert db_path.exists()
     assert db_path.name == "test.db"
+
+
+# --- Tags -----------------------------------------------------------------
+
+
+def create_tagged(client: TestClient, title: str, tags: list[str]) -> dict:
+    response = client.post("/api/notes", json={"title": title, "tags": tags})
+    assert response.status_code == 201
+    return response.json()
+
+
+def test_note_without_tags_has_empty_list(client: TestClient) -> None:
+    assert create(client)["tags"] == []
+
+
+def test_create_note_with_tags_normalizes(client: TestClient) -> None:
+    note = create_tagged(client, "T", [" Work ", "IDEA", "work", ""])
+    assert note["tags"] == ["idea", "work"]
+    assert client.get(f"/api/notes/{note['id']}").json()["tags"] == ["idea", "work"]
+
+
+def test_more_than_five_tags_rejected(client: TestClient) -> None:
+    response = client.post("/api/notes", json={"title": "T", "tags": list("abcdef")})
+    assert response.status_code == 422
+
+
+def test_five_tags_allowed(client: TestClient) -> None:
+    assert len(create_tagged(client, "T", list("abcde"))["tags"]) == 5
+
+
+def test_too_long_tag_rejected(client: TestClient) -> None:
+    response = client.post("/api/notes", json={"title": "T", "tags": ["x" * 31]})
+    assert response.status_code == 422
+
+
+def test_update_replaces_tags(client: TestClient) -> None:
+    note = create_tagged(client, "T", ["a", "b"])
+    response = client.put(f"/api/notes/{note['id']}", json={"title": "T", "tags": ["c"]})
+    assert response.status_code == 200
+    assert response.json()["tags"] == ["c"]
+
+
+def test_filter_notes_by_tag(client: TestClient) -> None:
+    create_tagged(client, "Work note", ["work"])
+    create_tagged(client, "Home note", ["home"])
+    titles = [n["title"] for n in client.get("/api/notes", params={"tag": "WORK"}).json()]
+    assert titles == ["Work note"]
+
+
+def test_filter_by_tag_and_search(client: TestClient) -> None:
+    create_tagged(client, "Alpha", ["x"])
+    create_tagged(client, "Beta", ["x"])
+    notes = client.get("/api/notes", params={"tag": "x", "q": "alp"}).json()
+    assert [n["title"] for n in notes] == ["Alpha"]
+
+
+def test_list_tags_with_counts(client: TestClient) -> None:
+    create_tagged(client, "1", ["a", "b"])
+    create_tagged(client, "2", ["a"])
+    assert client.get("/api/tags").json() == [
+        {"tag": "a", "count": 2},
+        {"tag": "b", "count": 1},
+    ]
+
+
+def test_delete_note_removes_its_tags(client: TestClient) -> None:
+    note = create_tagged(client, "T", ["gone"])
+    client.delete(f"/api/notes/{note['id']}")
+    assert client.get("/api/tags").json() == []
+
+
+def test_ui_create_note_with_tags(client: TestClient) -> None:
+    response = client.post(
+        "/notes",
+        data={"title": "UI", "content": "", "tags": "Foo, bar"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert client.get("/api/notes").json()[0]["tags"] == ["bar", "foo"]
+
+
+def test_ui_create_note_too_many_tags(client: TestClient) -> None:
+    response = client.post("/notes", data={"title": "UI", "tags": "a,b,c,d,e,f"})
+    assert response.status_code == 422
+
+
+def test_ui_filter_by_tag(client: TestClient) -> None:
+    create_tagged(client, "Work note", ["work"])
+    create_tagged(client, "Home note", ["home"])
+    page = client.get("/", params={"tag": "work"}).text
+    assert "Filter by tags" in page
+    assert "Work note" in page
+    assert "Home note" not in page

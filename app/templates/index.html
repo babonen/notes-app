@@ -20,6 +20,12 @@
     form.search { display: flex; gap: .5rem; align-items: center; margin-bottom: 1rem; }
     form.search input { flex: 1; }
     a.recent-button { display: inline-block; padding: .4rem .9rem; border-radius: 4px; background: #2563eb; color: #fff; text-decoration: none; }
+    .tags { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0; }
+    a.tag { background: #e0e7ff; color: #3730a3; border-radius: 999px; padding: .1rem .6rem; font-size: .8rem; text-decoration: none; }
+    a.tag.active { background: #3730a3; color: #fff; }
+    details.tag-filter { margin-bottom: 1rem; }
+    details.tag-filter summary { display: inline-block; padding: .4rem .9rem; border-radius: 4px; background: #2563eb; color: #fff; cursor: pointer; }
+    details.tag-filter .tags { margin-top: .75rem; }
     .result-info { color: #555; margin-bottom: 1rem; }
     .site-footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #e5e5e5; color: #777; font-size: .85rem; text-align: center; }
   </style>
@@ -30,6 +36,7 @@
   <form class="add" method="post" action="/notes">
     <input name="title" placeholder="Title" required maxlength="200">
     <textarea name="content" placeholder="Content" maxlength="5000"></textarea>
+    <input name="tags" placeholder="Tags (comma-separated, max 5)" maxlength="300" aria-label="Tags">
     <button type="submit">Add note</button>
   </form>
 
@@ -37,8 +44,23 @@
   <form class="search" method="get" action="/" role="search">
     <input type="search" name="q" value="{{ q }}" placeholder="Search notes…" maxlength="200" aria-label="Search notes">
     <button type="submit">Search</button>
-    {% if q %}<a href="/">Clear</a>{% endif %}
+    {% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}
+    {% if q %}<a href="/{{ '?tag=' ~ tag | urlencode if tag }}">Clear</a>{% endif %}
   </form>
+
+  <details class="tag-filter"{% if tag %} open{% endif %}>
+    <summary>Filter by tags{% if tag %}: {{ tag }}{% endif %}</summary>
+    {% if all_tags %}
+    <div class="tags">
+      {% for t in all_tags %}
+      <a class="tag{{ ' active' if t.tag == tag }}" href="/?tag={{ t.tag | urlencode }}{% if q %}&amp;q={{ q | urlencode }}{% endif %}">{{ t.tag }} ({{ t.count }})</a>
+      {% endfor %}
+      {% if tag %}<a href="/{{ '?q=' ~ q | urlencode if q }}">Clear tag filter</a>{% endif %}
+    </div>
+    {% else %}
+    <p>No tags yet.</p>
+    {% endif %}
+  </details>
 
   <p class="views">
     {% if recent %}<a href="/">Show all notes</a>{% else %}<a class="recent-button" href="/?recent=true">Recent notes</a>{% endif %}
@@ -46,6 +68,10 @@
 
   {% if recent %}
   <p class="result-info">Showing the 3 most recently modified notes</p>
+  {% endif %}
+
+  {% if tag and not q %}
+  <p class="result-info">{{ notes | length }} note{{ "" if notes | length == 1 else "s" }} tagged “{{ tag }}”</p>
   {% endif %}
 
   {% if q %}
@@ -59,6 +85,9 @@
       {# Jinja2 autoescaping turns < > & " into HTML entities, so user text can't inject HTML. #}
       <h2>{{ note.title }}</h2>
       {% if note.content %}<p class="content">{{ note.content }}</p>{% endif %}
+      {% if note.tags %}
+      <div class="tags">{% for t in note.tags %}<a class="tag" href="/?tag={{ t | urlencode }}">{{ t }}</a>{% endfor %}</div>
+      {% endif %}
       <div class="meta">
         <span>{{ note.created_at[:16] | replace("T", " ") }} UTC</span>
         <form method="post" action="/notes/{{ note.id }}/delete">
@@ -68,7 +97,7 @@
     </li>
     {% endfor %}
   </ul>
-  {% elif q %}
+  {% elif q or tag %}
   <p>No notes match your search.</p>
   {% else %}
   <p>No notes yet.</p>
