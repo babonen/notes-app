@@ -1,0 +1,27 @@
+name: CI                         # name shown in the Actions tab
+
+on:                              # WHEN does it run?
+  push:
+    branches: [main]             # on every push to main
+  pull_request:                  # on every pull request (any branch)
+
+permissions:
+  contents: read                 # workflow may only READ the repo (least privilege)
+
+jobs:
+  test:                          # job name → becomes the status check "test"
+    runs-on: ubuntu-latest       # fresh Linux VM from GitHub (the "runner")
+    steps:
+      - uses: actions/checkout@v6          # copy the repo code onto the runner
+      - name: Set up Python
+        uses: actions/setup-python@v5      # install Python on the runner
+        with:
+          python-version: '3.14'           # same version as local + Azure
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check .                  # fails the job on lint errors
+      - name: Test (pytest)
+        run: pytest -v                     # fails the job if any test fails
