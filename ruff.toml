@@ -1,0 +1,10 @@
+target-version = "py314"
+line-length = 100
+extend-exclude = [".venv"]
+
+[lint]
+# E/F = pycodestyle + pyflakes (errors, unused imports, ...)
+# I   = import sorting
+# UP  = pyupgrade (use modern Python syntax)
+# B   = bugbear (common bug patterns)
+select = ["E", "F", "I", "UP", "B"]
