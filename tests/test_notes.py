@@ -329,7 +329,7 @@ def test_note_without_tags_has_empty_list(client: TestClient) -> None:
 
 def test_create_note_with_tags_normalizes(client: TestClient) -> None:
     note = create_tagged(client, "T", [" Work ", "IDEA", "work", ""])
-    assert note["tags"] == ["work", "idea"]
+    assert note["tags"] == ["idea", "work"]
     assert client.get(f"/api/notes/{note['id']}").json()["tags"] == ["idea", "work"]
 
 
