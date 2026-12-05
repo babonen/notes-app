@@ -3,14 +3,14 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app import db
-from app.models import Note, NoteCreate, NoteUpdate
+from app.models import Note, NoteCreate, NoteUpdate, parse_tag_string
 
 # Absolute path, so templates are found no matter which folder the app starts in.
 TEMPLATES_DIR = Path(__file__).parent / "app" / "templates"
@@ -41,14 +41,23 @@ def health() -> dict[str, str]:
 
 
 @app.get("/api/notes")
-def api_list_notes(q: Annotated[str | None, Query(max_length=200)] = None) -> list[Note]:
-    """List all notes, or only those matching `?q=...` in title or content."""
-    return [Note(**n) for n in db.list_notes(q)]
+def api_list_notes(
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    tag: Annotated[str | None, Query(max_length=30)] = None,
+) -> list[Note]:
+    """List all notes, optionally filtered by `?q=...` (title/content) and `?tag=...`."""
+    return [Note(**n) for n in db.list_notes(q, tag)]
+
+
+@app.get("/api/tags")
+def api_list_tags() -> list[dict[str, Any]]:
+    """All tags in use with the number of notes using each."""
+    return db.all_tags()
 
 
 @app.post("/api/notes", status_code=status.HTTP_201_CREATED)
 def api_create_note(payload: NoteCreate) -> Note:
-    return Note(**db.create_note(payload.title, payload.content))
+    return Note(**db.create_note(payload.title, payload.content, payload.tags))
 
 
 @app.get("/api/notes/{note_id}")
@@ -61,7 +70,7 @@ def api_get_note(note_id: int) -> Note:
 
 @app.put("/api/notes/{note_id}")
 def api_update_note(note_id: int, payload: NoteUpdate) -> Note:
-    note = db.update_note(note_id, payload.title, payload.content)
+    note = db.update_note(note_id, payload.title, payload.content, payload.tags)
     if note is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     return Note(**note)
@@ -85,20 +94,22 @@ def api_delete_note(note_id: int) -> Response:
 def index(
     request: Request,
     q: Annotated[str | None, Query(max_length=200)] = None,
+    tag: Annotated[str | None, Query(max_length=30)] = None,
     recent: bool = False,
 ) -> HTMLResponse:
     # The search box is a GET form, so the search term ends up in the URL (/?q=...)
     # and a search result can be bookmarked or shared.
     # /?recent=true shows only the three most recently modified notes.
+    # /?tag=work shows only notes with that tag (combinable with q).
     q = (q or "").strip()
+    tag = (tag or "").strip().casefold()
     if recent:
-        q = ""
+        q = tag = ""
         notes = db.recent_notes()
     else:
-        notes = db.list_notes(q)
-    return templates.TemplateResponse(
-        request, "index.html", {"notes": notes, "q": q, "recent": recent}
-    )
+        notes = db.list_notes(q, tag)
+    context = {"notes": notes, "q": q, "tag": tag, "recent": recent, "all_tags": db.all_tags()}
+    return templates.TemplateResponse(request, "index.html", context)
 
 
 @app.get("/api/notes-recent")
@@ -111,8 +122,13 @@ def api_recent_notes() -> list[Note]:
 def ui_create_note(
     title: Annotated[str, Form(min_length=1, max_length=200)],
     content: Annotated[str, Form(max_length=5000)] = "",
+    tags: Annotated[str, Form(max_length=300)] = "",  # comma-separated, e.g. "work, idea"
 ) -> RedirectResponse:
-    db.create_note(title, content)
+    try:
+        tag_list = parse_tag_string(tags)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    db.create_note(title, content, tag_list)
     return RedirectResponse("/", status_code=status.HTTP_303_SEE_OTHER)
 
 
