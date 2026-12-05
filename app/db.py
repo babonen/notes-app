@@ -61,11 +61,33 @@ def init_db() -> None:
         )
 
 
-def list_notes() -> list[dict[str, Any]]:
-    """Return all notes, newest first."""
+def _casefold(value: str | None) -> str:
+    return (value or "").casefold()
+
+
+def list_notes(search: str | None = None) -> list[dict[str, Any]]:
+    """Return notes, newest first.
+
+    If `search` is given, only notes whose title or content contains it
+    (case-insensitive) are returned.
+    """
+    # id DESC breaks ties if two notes share the same timestamp.
+    order = " ORDER BY created_at DESC, id DESC"
+    search = (search or "").strip()
     with _connect() as conn:
-        # id DESC breaks ties if two notes share the same timestamp.
-        rows = conn.execute("SELECT * FROM notes ORDER BY created_at DESC, id DESC").fetchall()
+        if not search:
+            rows = conn.execute("SELECT * FROM notes" + order).fetchall()
+        else:
+            # SQLite's own lower()/LIKE only handle ASCII letters (Ä != ä), so we
+            # register Python's str.casefold() as an SQL function for this connection.
+            # instr() is a plain substring search, so % and _ in the search text
+            # have no special meaning (unlike with LIKE).
+            conn.create_function("casefold", 1, _casefold, deterministic=True)
+            rows = conn.execute(
+                "SELECT * FROM notes"
+                " WHERE instr(casefold(title), ?) > 0 OR instr(casefold(content), ?) > 0" + order,
+                (search.casefold(), search.casefold()),
+            ).fetchall()
     return [dict(row) for row in rows]
 
 
