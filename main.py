@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, Form, HTTPException, Request, Response, status
+from fastapi import FastAPI, Form, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
@@ -41,8 +41,9 @@ def health() -> dict[str, str]:
 
 
 @app.get("/api/notes")
-def api_list_notes() -> list[Note]:
-    return [Note(**n) for n in db.list_notes()]
+def api_list_notes(q: Annotated[str | None, Query(max_length=200)] = None) -> list[Note]:
+    """List all notes, or only those matching `?q=...` in title or content."""
+    return [Note(**n) for n in db.list_notes(q)]
 
 
 @app.post("/api/notes", status_code=status.HTTP_201_CREATED)
@@ -81,8 +82,11 @@ def api_delete_note(note_id: int) -> Response:
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(request, "index.html", {"notes": db.list_notes()})
+def index(request: Request, q: Annotated[str | None, Query(max_length=200)] = None) -> HTMLResponse:
+    # The search box is a GET form, so the search term ends up in the URL (/?q=...)
+    # and a search result can be bookmarked or shared.
+    q = (q or "").strip()
+    return templates.TemplateResponse(request, "index.html", {"notes": db.list_notes(q), "q": q})
 
 
 @app.post("/notes")

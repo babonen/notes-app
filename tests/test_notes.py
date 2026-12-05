@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from httpx import Response
 
 
 def create(client: TestClient, title: str = "First", content: str = "Hello") -> dict:
@@ -180,6 +181,85 @@ def test_html_is_escaped(client: TestClient) -> None:
     page = client.get("/").text
     assert "<script>alert(1)</script>" not in page
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+
+
+# --- Search ---------------------------------------------------------------
+
+
+def titles(response: Response) -> list[str]:
+    """Helper: titles from a /api/notes response, in order."""
+    return [n["title"] for n in response.json()]
+
+
+def test_api_search_matches_title_and_content(client: TestClient) -> None:
+    create(client, "Shopping list", "Milk, bread")
+    create(client, "Meeting", "Bring the milk for coffee")
+    create(client, "Holidays", "Book train")
+
+    response = client.get("/api/notes", params={"q": "milk"})
+    assert response.status_code == 200
+    # Both matches (one in content only), newest first; "Holidays" is filtered out.
+    assert titles(response) == ["Meeting", "Shopping list"]
+
+
+def test_api_search_is_case_insensitive_including_umlauts(client: TestClient) -> None:
+    create(client, "Äpfel kaufen")
+    create(client, "Straße", "GRÜN")
+    assert titles(client.get("/api/notes", params={"q": "äpfel"})) == ["Äpfel kaufen"]
+    assert titles(client.get("/api/notes", params={"q": "grün"})) == ["Straße"]
+    # casefold() maps ß to "ss", so both spellings match.
+    assert titles(client.get("/api/notes", params={"q": "STRASSE"})) == ["Straße"]
+
+
+def test_api_search_no_match_returns_empty_list(client: TestClient) -> None:
+    create(client, "Something")
+    response = client.get("/api/notes", params={"q": "nothing-like-this"})
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_api_search_empty_or_blank_query_returns_all(client: TestClient) -> None:
+    create(client, "One")
+    create(client, "Two")
+    assert len(client.get("/api/notes", params={"q": ""}).json()) == 2
+    assert len(client.get("/api/notes", params={"q": "   "}).json()) == 2
+
+
+def test_api_search_treats_wildcards_literally(client: TestClient) -> None:
+    # % and _ are wildcards in SQL LIKE; our search must treat them as normal text.
+    create(client, "100% done")
+    create(client, "Other note")
+    assert titles(client.get("/api/notes", params={"q": "%"})) == ["100% done"]
+    assert titles(client.get("/api/notes", params={"q": "_"})) == []
+
+
+def test_api_search_too_long_query_returns_422(client: TestClient) -> None:
+    response = client.get("/api/notes", params={"q": "a" * 201})
+    assert response.status_code == 422
+
+
+def test_ui_search_filters_notes(client: TestClient) -> None:
+    create(client, "Visible match")
+    create(client, "Hidden other")
+    page = client.get("/", params={"q": "match"}).text
+    assert "Visible match" in page
+    assert "Hidden other" not in page
+    assert "1 result for" in page
+    assert 'value="match"' in page  # search box keeps the term
+    assert 'href="/">Clear' in page
+
+
+def test_ui_search_without_results(client: TestClient) -> None:
+    create(client, "Something")
+    page = client.get("/", params={"q": "zzz"}).text
+    assert "No notes match your search." in page
+    assert "No notes yet." not in page
+
+
+def test_ui_search_term_is_escaped(client: TestClient) -> None:
+    page = client.get("/", params={"q": '"><script>alert(1)</script>'}).text
+    assert "<script>alert(1)</script>" not in page
+    assert "&lt;script&gt;" in page
 
 
 # --- Test isolation -------------------------------------------------------
