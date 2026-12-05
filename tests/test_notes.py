@@ -147,6 +147,12 @@ def test_index_without_notes(client: TestClient) -> None:
     assert "No notes yet." in response.text
 
 
+def test_index_has_footer(client: TestClient) -> None:
+    page = client.get("/").text
+    assert "<footer" in page
+    assert "these note app is created by the holy babonen" in page
+
+
 def test_form_create_redirects(client: TestClient) -> None:
     # follow_redirects=False lets us check the 303 itself instead of the page after it.
     response = client.post(
