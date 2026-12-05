@@ -262,6 +262,43 @@ def test_ui_search_term_is_escaped(client: TestClient) -> None:
     assert "&lt;script&gt;" in page
 
 
+# --- Recent notes ---------------------------------------------------------
+
+
+def test_api_recent_notes_returns_three_last_modified(client: TestClient) -> None:
+    first = create(client, "One")
+    create(client, "Two")
+    create(client, "Three")
+    create(client, "Four")
+    time.sleep(0.05)
+    # Editing the oldest note makes it the most recently modified.
+    client.put(f"/api/notes/{first['id']}", json={"title": "One edited", "content": ""})
+
+    response = client.get("/api/notes-recent")
+    assert response.status_code == 200
+    assert titles(response) == ["One edited", "Four", "Three"]
+
+
+def test_api_recent_notes_empty(client: TestClient) -> None:
+    assert client.get("/api/notes-recent").json() == []
+
+
+def test_ui_recent_view_shows_only_three(client: TestClient) -> None:
+    for name in ("Alpha", "Bravo", "Charlie", "Delta"):
+        create(client, name)
+    page = client.get("/", params={"recent": "true"}).text
+    assert "Delta" in page
+    assert "Charlie" in page
+    assert "Bravo" in page
+    assert "Alpha" not in page
+    assert "Show all notes" in page
+
+
+def test_ui_has_recent_notes_button(client: TestClient) -> None:
+    page = client.get("/").text
+    assert 'href="/?recent=true"' in page
+
+
 # --- Test isolation -------------------------------------------------------
 
 

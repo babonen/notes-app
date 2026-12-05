@@ -82,11 +82,29 @@ def api_delete_note(note_id: int) -> Response:
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request, q: Annotated[str | None, Query(max_length=200)] = None) -> HTMLResponse:
+def index(
+    request: Request,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    recent: bool = False,
+) -> HTMLResponse:
     # The search box is a GET form, so the search term ends up in the URL (/?q=...)
     # and a search result can be bookmarked or shared.
+    # /?recent=true shows only the three most recently modified notes.
     q = (q or "").strip()
-    return templates.TemplateResponse(request, "index.html", {"notes": db.list_notes(q), "q": q})
+    if recent:
+        q = ""
+        notes = db.recent_notes()
+    else:
+        notes = db.list_notes(q)
+    return templates.TemplateResponse(
+        request, "index.html", {"notes": notes, "q": q, "recent": recent}
+    )
+
+
+@app.get("/api/notes-recent")
+def api_recent_notes() -> list[Note]:
+    """The three most recently modified notes, newest first."""
+    return [Note(**n) for n in db.recent_notes()]
 
 
 @app.post("/notes")
