@@ -91,6 +91,15 @@ def list_notes(search: str | None = None) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def recent_notes(limit: int = 3) -> list[dict[str, Any]]:
+    """Return the `limit` most recently modified notes (created or edited), newest first."""
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM notes ORDER BY updated_at DESC, id DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def get_note(note_id: int) -> dict[str, Any] | None:
     """Return one note, or None if it does not exist."""
     with _connect() as conn:

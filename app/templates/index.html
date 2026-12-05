@@ -19,6 +19,7 @@
     .meta { color: #777; font-size: .85rem; display: flex; justify-content: space-between; align-items: center; }
     form.search { display: flex; gap: .5rem; align-items: center; margin-bottom: 1rem; }
     form.search input { flex: 1; }
+    a.recent-button { display: inline-block; padding: .4rem .9rem; border-radius: 4px; background: #2563eb; color: #fff; text-decoration: none; }
     .result-info { color: #555; margin-bottom: 1rem; }
   </style>
 </head>
@@ -37,6 +38,14 @@
     <button type="submit">Search</button>
     {% if q %}<a href="/">Clear</a>{% endif %}
   </form>
+
+  <p class="views">
+    {% if recent %}<a href="/">Show all notes</a>{% else %}<a class="recent-button" href="/?recent=true">Recent notes</a>{% endif %}
+  </p>
+
+  {% if recent %}
+  <p class="result-info">Showing the 3 most recently modified notes</p>
+  {% endif %}
 
   {% if q %}
   <p class="result-info">{{ notes | length }} result{{ "" if notes | length == 1 else "s" }} for “{{ q }}”</p>
