@@ -128,7 +128,7 @@ def update_note(note_id: int, title: str, content: str) -> dict[str, Any] | None
     return get_note(note_id)
 
 
-def delete_note(note_id: int) -> bool:
+def delet_note(note_id: int) -> bool:
     """Delete a note. Returns True if a row was deleted, False if not found."""
     with _connect() as conn:
         cursor = conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
